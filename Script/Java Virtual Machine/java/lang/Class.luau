@@ -31,6 +31,46 @@ const function forName(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.
 	Frame.Return = ClassObject
 end
 
+const function getName(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.JavaVirtualMachineThreadFrame)
+	const Class = Frame.LocalVariables[0] :: JVMTypes.JavaVirtualMachineClassObject
+	local String: string
+	if Class.Represents.Type == "ARRAY" then
+		const ArrayClass = Class.Represents :: JVMTypes.JavaVirtualMachineArrayClass
+		const ComponentClassObject, Throwable = self.Class.JavaVirtualMachine:GetClassObject(Frame.Thread, ArrayClass.ComponentClass)
+		if Throwable then
+			Frame.Exception = Throwable
+			return
+		end
+		assert(ComponentClassObject)
+		const ComponentClassGetName, Throwable = ComponentClassObject.Class:GetMethodOrJVMError(Frame.Thread, "descriptorString", "()Ljava/lang/String;")
+		if Throwable then
+			Frame.Exception = Throwable
+			return
+		end
+		assert(ComponentClassGetName)
+		table.insert(
+			Frame.Thread.Frames,
+			Frame.Thread:CreateFrame(ComponentClassGetName, { [0] = ComponentClassObject })
+		)
+		const Exec = Frame.Thread:Execute()
+		if Exec.Exception then
+			Frame.Exception = Exec.Exception
+			return
+		end
+		const CharArray = (Exec.Return :: JVMTypes.JavaVirtualMachineObject):GetField("value", "[C").Value :: JVMTypes.JavaVirtualMachineArrayObjectBuffer
+		String = `[{string.gsub(JVM.DecodeCharBuffer(CharArray.Data), '/', '.')}`
+	else
+		String = JVM.ClassFileNameToBinaryName(Class.Represents.File.ThisClass.Name.Value)
+	end
+	
+	const Name, Throwable = self.Class.JavaVirtualMachine:CreateString(Frame.Thread, String)
+	if Throwable then
+		Frame.Exception = Throwable
+		return
+	end
+	Frame.Return = Name
+end
+
 const function isPrimitive(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.JavaVirtualMachineThreadFrame)
 	Frame.Return = if (Frame.LocalVariables[0] :: JVMTypes.JavaVirtualMachineClassObject).Represents.Type == "PRIMITIVE" then 1 else 0
 end
@@ -74,10 +114,28 @@ const function getModifiers(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMT
 	Frame.Return = Computed
 end
 
+const function getComponentType(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.JavaVirtualMachineThreadFrame)
+	const Class = Frame.LocalVariables[0] :: JVMTypes.JavaVirtualMachineClassObject
+	if Class.Represents.Type ~= "ARRAY" then
+		Frame.Return = JVM.NULL
+		return
+	end
+	const ArrayClass = Class.Represents :: JVMTypes.JavaVirtualMachineArrayClass
+	const ComponentClassObject, Throwable = self.Class.JavaVirtualMachine:GetClassObject(Frame.Thread, ArrayClass.ComponentClass)
+	if Throwable then
+		Frame.Exception = Throwable
+		return
+	end
+	assert(ComponentClassObject)
+	Frame.Return = ComponentClassObject
+end
+
 return {
 	["forName.(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;"] = forName,
+	["getName.()Ljava/lang/String;"] = getName,
 	["isPrimitive.()Z"] = isPrimitive,
 	["isArray.()Z"] = isArray,
 	["isHidden.()Z"] = isHidden,
-	["getModifiers.()I"] = getModifiers
+	["getModifiers.()I"] = getModifiers,
+	["getComponentType.()Ljava/lang/Class;"] = getComponentType
 }

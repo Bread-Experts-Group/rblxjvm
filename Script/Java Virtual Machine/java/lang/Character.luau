@@ -19,6 +19,17 @@ const function valueOf(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.
 	Frame.Return = NewCharacter
 end
 
+const function getType(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.JavaVirtualMachineThreadFrame)
+	const ClassObject, Throwable = self.Class.JavaVirtualMachine:GetClassObject(Frame.Thread, self.Class.JavaVirtualMachine.PrimitiveCHAR)
+	if Throwable then
+		Frame.Exception = Throwable
+		return
+	end
+	assert(ClassObject)
+	Frame.Return = ClassObject
+end
+
 return {
-	["valueOf.(C)Ljava/lang/Character;"] = valueOf
+	["valueOf.(C)Ljava/lang/Character;"] = valueOf,
+	["getType.()Ljava/lang/Class;"] = getType
 }

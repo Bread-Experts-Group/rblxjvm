@@ -7,12 +7,18 @@ const function fromUri(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.
 	const URIValue = URI.Value :: JVMTypes.JavaVirtualMachineArrayObjectBuffer
 	const URIString = JVM.DecodeCharBuffer(URIValue.Data)
 	
+	const ContentWrapper, Throwable = JVM.CreateRBLXWrapper(Frame, Content.fromUri(URIString))
+	if Throwable then
+		Frame.Exception = Throwable
+		return
+	end
+	assert(ContentWrapper)
 	const NewContent = self.Class:NewObjectUninitialized()
 	table.insert(
 		Frame.Thread.Frames,
 		Frame.Thread:CreateFrame(
 			self.Class:GetMethod("<init>", "(Ljava/lang/Object;)V") or error("***"),
-			{ [0] = NewContent, [1] = JVM.CreateRBLXWrapper(Frame, Content.fromUri(URIString)) }
+			{ [0] = NewContent, [1] = ContentWrapper }
 		)
 	)
 	const Exec = Frame.Thread:Execute()

@@ -1,4 +1,5 @@
 --!strict
+const Types = require(script.Parent.Parent.Parent.Parent.Parent["Types"])
 const JVMTypes = require(script.Parent.Parent.Parent.Parent.Parent["JVM Types"])
 const JVM = require(script.Parent.Parent.Parent.Parent.Parent["Java Virtual Machine"])
 
@@ -54,7 +55,7 @@ const function metafactory(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTy
 			Parameters.Data[I - 1] = Lambda.ConstructedArguments[I]
 		end
 		for I = 1, #self.Arguments do
-			Parameters.Data[I + #Lambda.ConstructedArguments - 1] = Frame.LocalVariables[I]
+			Parameters.Data[I + #Lambda.ConstructedArguments - 1] = Frame.LocalVariables[I] :: JVMTypes.JavaVirtualMachineObject
 		end
 		table.insert(
 			Frame.Thread.Frames,
@@ -89,7 +90,7 @@ const function metafactory(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTy
 						Frame.Thread.Frames,
 						Frame.Thread:CreateFrame(
 							DoubleClass:GetMethod("valueOf", "(D)Ljava/lang/Double;") or error("***"),
-							{ [0] = Exec.Return }
+							{ [0] = Exec.Return :: JVMTypes.JavaVirtualMachineObject }
 						)
 					)
 					const Exec = Frame.Thread:Execute()
@@ -112,7 +113,7 @@ const function metafactory(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTy
 						Frame.Thread.Frames,
 						Frame.Thread:CreateFrame(
 							IntegerClass:GetMethod("valueOf", "(I)Ljava/lang/Integer;") or error("***"),
-							{ [0] = Exec.Return }
+							{ [0] = Exec.Return :: JVMTypes.JavaVirtualMachineObject }
 						)
 					)
 					const Exec = Frame.Thread:Execute()
@@ -152,12 +153,12 @@ const function metafactory(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTy
 				ConstantPool = {},
 				AccessFlags = {},
 				ThisClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = "lambda class" } },
-				SuperClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = "java/lang/Object" } },
+				SuperClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = "java/lang/Object" } } :: Types.ConstantPoolClassInfo,
 				Interfaces = { FactoryTypeReturn.Represents.File.ThisClass },
 				Fields = {},
 				Methods = {
 					{
-						AccessFlags = { ACC_NATIVE = true, ACC_PRIVATE = true },
+						AccessFlags = { ACC_NATIVE = 0x0100, ACC_PRIVATE = 0x0002 },
 						Name = { Tag = "CONSTANT_Utf8", Value = "<init>" },
 						Descriptor = { Tag = "CONSTANT_Utf8", Value = "()V" },
 						Attributes = {
@@ -168,7 +169,7 @@ const function metafactory(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTy
 						}
 					},
 					{
-						AccessFlags = { ACC_NATIVE = true },
+						AccessFlags = { ACC_NATIVE = 0x0100 },
 						Name = { Tag = "CONSTANT_Utf8", Value = "invoke" },
 						Descriptor = { Tag = "CONSTANT_Utf8", Value = JVM.DecodeCharBuffer(StringData.Data) },
 						Attributes = {
@@ -212,7 +213,7 @@ const function metafactory(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTy
 		return
 	end
 
-	const function Invoke(Frame: JVMTypes.JavaVirtualMachineThreadFrame, Parameters: { JVMTypes.MethodTypes })
+	const function Invoke(Frame: JVMTypes.JavaVirtualMachineThreadFrame, Parameters: { JVMTypes.JavaVirtualMachineObject })
 		const NewObject = SkeletonClass:NewObjectUninitialized()
 		table.insert(
 			Frame.Thread.Frames,
@@ -223,7 +224,7 @@ const function metafactory(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTy
 			Frame.Exception = Exec.Exception
 			return
 		end
-		const Copy = {}
+		const Copy: { JVMTypes.JavaVirtualMachineObject } = {}
 		for I, V in Parameters do
 			Copy[I + 1] = V
 		end

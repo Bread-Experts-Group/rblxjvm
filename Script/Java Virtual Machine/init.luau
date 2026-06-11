@@ -225,7 +225,7 @@ const function CreateArrayClass(Thread: JVMTypes.JavaVirtualMachineThread, Compo
 		ConstantPool = {},
 		AccessFlags = { ACC_PUBLIC = 0x0001, ACC_ABSTRACT = 0x0400, ACC_FINAL = 0x0010 },
 		ThisClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = "ARRAY_CLASS" } },
-		SuperClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = "java/lang/Object" } },
+		SuperClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = "java/lang/Object" } } :: Types.ConstantPoolClassInfo,
 		Interfaces = {},
 		Fields = {},
 		Methods = {},
@@ -341,13 +341,8 @@ end
 
 const function EncodeStringAsCharArray(Thread: JVMTypes.JavaVirtualMachineThread, String: string): JVMTypes.JavaVirtualMachineArrayObject
 	const Array = Thread.JavaVirtualMachine.PrimitiveCHAR:CreateArray(Thread, #String) :: JVMTypes.JavaVirtualMachineArrayObjectBuffer
-	const StringDataSize = #String * 2
-	local Offset = 0
-	while Offset < StringDataSize do
-		const CharOffset = (Offset / 2) + 1
-		const Char = utf8.codepoint(String, CharOffset, CharOffset)
-		buffer.writeu16(Array.Data, Offset, Char)
-		Offset += 2
+	for I, UTF16 in utf8.codes(String) do
+		buffer.writeu16(Array.Data, (I - 1) * 2, UTF16)
 	end
 	return Array
 end
@@ -940,8 +935,8 @@ const function RCPResolveMethodHandle(
 				return nil, Exec.Exception
 			end
 			
-			const function Invoke(Frame: JVMTypes.JavaVirtualMachineThreadFrame, Parameters: { JVMTypes.MethodTypes })
-				ExecInvokeStatic(Frame.Thread, R, Parameters)
+			const function Invoke(Frame: JVMTypes.JavaVirtualMachineThreadFrame, Parameters: { JVMTypes.JavaVirtualMachineObject })
+				ExecInvokeStatic(Frame.Thread, R, Parameters :: { JVMTypes.MethodTypes })
 				const ExecutedFrame = Frame.Thread:Execute()
 				Frame.Return = ExecutedFrame.Return
 				Frame.Exception = ExecutedFrame.Exception
@@ -1009,7 +1004,12 @@ const function RCPResolveLoadableDiscrete(
 		end
 		Value = String
 	elseif Ref.Tag == "CONSTANT_Class" then
-		const Loaded, Throwable = Class.JavaVirtualMachine:GetClassObject(Thread, Class)
+		const RefClass, Throwable = Class.JavaVirtualMachine:GetClass(Thread, (Ref :: Types.ConstantPoolClassInfo).Name.Value, Class.DefiningLoader)
+		if Throwable then
+			return nil, Throwable
+		end
+		assert(RefClass)
+		const Loaded, Throwable = Class.JavaVirtualMachine:GetClassObject(Thread, RefClass)
 		if Throwable then
 			return nil, Throwable
 		end
@@ -2968,7 +2968,7 @@ const function JVMDeriveClassSkeleton(
 				end
 				error("***")
 			end
-			Execute = JVMExecute
+			Execute = JVMExecute :: (self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.JavaVirtualMachineThreadFrame) -> ()
 		end
 		const ArgumentsClasses, Throwable = DescriptorToClasses(Thread, Class, Method.Descriptor.Value)
 		if Throwable then
@@ -2980,10 +2980,10 @@ const function JVMDeriveClassSkeleton(
 			Class = Class,
 			Arguments = ArgumentsClasses,
 			Return = table.remove(ArgumentsClasses) :: JVMTypes.JavaVirtualMachineClass,
-			SignaturePolymorphic = (Class.File.ThisClass.Name.Value == "java/lang/invoke/MethodHandle" or
+			SignaturePolymorphic = ((Class.File.ThisClass.Name.Value == "java/lang/invoke/MethodHandle" or
 				Class.File.ThisClass.Name.Value == "java/lang/invoke/VarHandle") and
 				string.sub(Method.Name.Value, 1, 21) == "([Ljava/lang/Object;)" and
-				Method.AccessFlags["ACC_VARARGS"] and Method.AccessFlags["ACC_NATIVE"],
+				Method.AccessFlags.ACC_VARARGS and Method.AccessFlags.ACC_NATIVE) :: boolean,
 			Execute = Execute
 		}
 	end
@@ -3403,7 +3403,11 @@ const function JVMCreateThreadInternal(
 		NewThread.BackingRoutine = coroutine.create(LocalThreadExecuteDebug)
 	else
 		const function LocalThreadExecute()
-			NewThread:Execute()
+			const Exec = NewThread:Execute()
+			if Exec.Exception then
+				HandleThreadEdgeException(NewThread, Exec.Exception)
+			end
+			self.Threads[NewThread] = nil
 		end
 		NewThread.BackingRoutine = coroutine.create(LocalThreadExecute)
 	end
@@ -3425,16 +3429,11 @@ const function JVMGetClassObject(self: JVMTypes.JavaVirtualMachine, Thread: JVMT
 		error("Impossible branch")
 	end
 	const NewClass = ClassClass:NewObjectUninitialized() :: JVMTypes.JavaVirtualMachineClassObject
-	const Message, Throwable = Class.JavaVirtualMachine:CreateString(Thread, ClassFileNameToBinaryName(Class.File.ThisClass.Name.Value))
-	if Throwable then
-		return nil, Throwable
-	end
-	assert(Message)
 	table.insert(
 		Thread.Frames,
 		Thread:CreateFrame(
-			ClassClass:GetMethod("<init>", "(Ljava/lang/String;)V") or error("***"),
-			{ [0] = NewClass, [1] = Message }
+			ClassClass:GetMethod("<init>", "()V") or error("***"),
+			{ [0] = NewClass }
 		)
 	)
 	const Exec = Thread:Execute()
@@ -3491,7 +3490,16 @@ const function CreateJavaVirtualMachine(
 	} :: JVMTypes.JavaVirtualMachine
 	const function CreatePrimitive(Name: string): JVMTypes.JavaVirtualMachineClass
 		const File: Types.ClassFile = {
-			ThisClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = Name } }
+			SubjectKind = "ClassFile",
+			Version = 0,
+			ConstantPool = {},
+			AccessFlags = { ACC_PUBLIC = 0x0001, ACC_FINAL = 0x0010, ACC_ABSTRACT = 0x0400 },
+			ThisClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = Name } },
+			SuperClass = { Tag = "CONSTANT_Class", Name = { Tag = "CONSTANT_Utf8", Value = "java/lang/Object" } } :: Types.ConstantPoolClassInfo,
+			Interfaces = {},
+			Fields = {},
+			Methods = {},
+			Attributes = {}
 		}
 		const Skeleton = JVMSkeletonClass(PreJVM, File)
 		Skeleton.Type = "PRIMITIVE"

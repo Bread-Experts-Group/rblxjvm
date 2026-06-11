@@ -36,6 +36,33 @@ const function getService(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTyp
 			return
 		end
 		Frame.Return = NewService
+	elseif ToLoad == "HttpService" then
+		const Wrapper, Throwable = JVM.CreateRBLXWrapper(Frame, game:GetService("HttpService"))
+		if Throwable then
+			Frame.Exception = Throwable
+			return
+		end
+		assert(Wrapper)
+		const HttpServiceClass, Throwable = self.Class.JavaVirtualMachine:GetClass(Frame.Thread, "rblx.HttpService", self.Class.DefiningLoader)
+		if Throwable then
+			Frame.Exception = Throwable
+			return
+		end
+		assert(HttpServiceClass)
+		const NewService = HttpServiceClass:NewObjectUninitialized()
+		table.insert(
+			Frame.Thread.Frames,
+			Frame.Thread:CreateFrame(
+				HttpServiceClass:GetMethod("<init>", "(Ljava/lang/Object;)V") or error("***"),
+				{ [0] = NewService, [1] = Wrapper }
+			)
+		)
+		const Exec = Frame.Thread:Execute()
+		if Exec.Exception then
+			Frame.Exception = Exec.Exception
+			return
+		end
+		Frame.Return = NewService
 	else
 		error(ToLoad)
 	end

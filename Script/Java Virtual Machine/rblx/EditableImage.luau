@@ -18,12 +18,18 @@ const function ReadPixelsBuffer(self: JVMTypes.JavaVirtualMachineMethod, Frame: 
 		(Position :: any)._OBJECT,
 		(Size :: any)._OBJECT
 	)
+	const BufferWrapper, Throwable = JVM.CreateRBLXWrapper(Frame, Buffer)
+	if Throwable then
+		Frame.Exception = Throwable
+		return
+	end
+	assert(BufferWrapper)
 	const NewBuffer = BufferClass:NewObjectUninitialized()
 	table.insert(
 		Frame.Thread.Frames,
 		Frame.Thread:CreateFrame(
 			BufferClass:GetMethod("<init>", "(Ljava/lang/Object;)V") or error("***"),
-			{ [0] = NewBuffer, [1] = JVM.CreateRBLXWrapper(Frame, Buffer) }
+			{ [0] = NewBuffer, [1] = BufferWrapper }
 		)
 	)
 	const Exec = Frame.Thread:Execute()
@@ -46,7 +52,12 @@ const function getSize(self: JVMTypes.JavaVirtualMachineMethod, Frame: JVMTypes.
 	assert(Vector2Class)
 	
 	const NewVector2 = Vector2Class:NewObjectUninitialized()
-	const V2 = JVM.CreateRBLXWrapper(Frame, ((BackingObject :: any)._OBJECT :: EditableImage).Size)
+	const V2, Throwable = JVM.CreateRBLXWrapper(Frame, ((BackingObject :: any)._OBJECT :: EditableImage).Size)
+	if Throwable then
+		Frame.Exception = Throwable
+		return
+	end
+	assert(V2)
 	table.insert(
 		Frame.Thread.Frames,
 		Frame.Thread:CreateFrame(

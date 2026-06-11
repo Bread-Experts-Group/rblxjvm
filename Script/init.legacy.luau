@@ -15,12 +15,12 @@ const function DownloadClass(Name: string): Types.ClassFile?
 	return ClassDecoder(buffer.fromstring(Data))	
 end
 
-const JavaVirtualMachine = JVM.Create(DownloadClass, JVMDebug())
+const JavaVirtualMachine = JVM.Create(DownloadClass)
 const Thread = JavaVirtualMachine:CreateThread()
 JavaVirtualMachine.Threads[Thread] = true
-JavaVirtualMachine.Debugging.Server.WaitForReady()
+--JavaVirtualMachine.Debugging.Server.WaitForReady()
 const Main, E = JavaVirtualMachine:GetClass(Thread, "MainKt")
-if not Main then
+if E then
 	JVM.HandleThreadEdgeException(Thread, E)
 	return
 end
@@ -33,15 +33,22 @@ table.insert(
 	)
 )
 
-const Data = BufferWriter(14)
-Data.Endian = "BIG"
-Data:WriteFixed("I8", 0)
-Data:WriteFixed("I32", 1)
-Data:WriteFixed("I8", 90)
-Data:WriteFixed("I32", 0)
-Data:WriteFixed("I32", JVM.InsertIntoReclaimable(JavaVirtualMachine.Debugging.IDs.Objects, Thread.BackingThread))
-JavaVirtualMachine.Debugging.Server:SendCommand(math.random(0, 2^31 - 1), 0, 64, 100, Data:AsBuffer())
+--const Data = BufferWriter(14)
+--Data.Endian = "BIG"
+--Data:WriteFixed("I8", 0)
+--Data:WriteFixed("I32", 1)
+--Data:WriteFixed("I8", 90)
+--Data:WriteFixed("I32", 0)
+--Data:WriteFixed("I32", JVM.InsertIntoReclaimable(JavaVirtualMachine.Debugging.IDs.Objects, Thread.BackingThread))
+--JavaVirtualMachine.Debugging.Server:SendCommand(math.random(0, 2^31 - 1), 0, 64, 100, Data:AsBuffer())
 
-JavaVirtualMachine:InitializeClass(Thread, Main)
+const Throwable = JavaVirtualMachine:InitializeClass(Thread, Main)
+if Throwable then
+	JVM.HandleThreadEdgeException(Thread, Throwable)
+	return
+end
+
 local OK, err = coroutine.resume(Thread.BackingRoutine)
-print(OK, err)
+if not OK then
+	warn("Failed to start the JVM:", err)
+end

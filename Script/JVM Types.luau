@@ -70,7 +70,7 @@ export type JavaVirtualMachineClassObject = JavaVirtualMachineObject & {
 }
 
 export type JavaVirtualMachineMethodHandle = JavaVirtualMachineObject & {
-	Invoke: (Frame: JavaVirtualMachineThreadFrame, Parameters: { MethodTypes }) -> ()
+	Invoke: (Frame: JavaVirtualMachineThreadFrame, Parameters: { JavaVirtualMachineObject }) -> ()
 }
 
 export type JavaVirtualMachineLambdaObject = JavaVirtualMachineObject & {
