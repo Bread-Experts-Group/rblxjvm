@@ -106,5 +106,5 @@ return {
 	["abs.(D)D"] = abs,
 	["abs.(J)J"] = abs,
 	["abs.(F)F"] = abs,
-	["abs.(I)I"] = abs,
+	["abs.(I)I"] = abs
 }
